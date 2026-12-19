@@ -1,0 +1,339 @@
+:root {
+  --bg: #09090d;
+  --panel: #13131c;
+  --border: #2a2a3d;
+  --red: #ff2a55;
+  --cyan: #00f0ff;
+  --text: #e4e4f0;
+  --muted: #7a7a99;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-height: 100vh;
+  margin: 0;
+  padding: 16px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+
+button,
+input,
+select {
+  width: 100%;
+  margin-top: 8px;
+  padding: 12px;
+  border-radius: 8px;
+  font: inherit;
+}
+
+input,
+select {
+  border: 1px solid var(--border);
+  background: #0d0d14;
+  color: #fff;
+}
+
+button {
+  border: 0;
+  background: var(--red);
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+
+button:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+.container {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.header {
+  margin-bottom: 20px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: center;
+}
+
+.header h1 {
+  margin: 0;
+  color: var(--red);
+  letter-spacing: 2px;
+  font-size: 1.6rem;
+}
+
+.header p,
+.muted {
+  color: var(--muted);
+}
+
+.header p {
+  margin: 4px 0 0;
+  font-size: 0.85rem;
+}
+
+.card {
+  margin-bottom: 16px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 0 25px rgb(255 42 85 / 8%);
+}
+
+.card h2 {
+  margin-top: 0;
+  font-size: 1.1rem;
+}
+
+.card h2 .muted {
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+.card p {
+  font-size: 0.9rem;
+}
+
+.secondary {
+  border: 1px solid var(--border);
+  background: #232336;
+}
+
+.separator {
+  margin: 12px 0;
+  color: var(--muted);
+  text-align: center;
+}
+
+.notice {
+  padding: 12px;
+  border: 1px solid #6b3040;
+  border-radius: 8px;
+  background: #33111b;
+  color: #ffb1c0;
+  overflow-wrap: anywhere;
+}
+
+.notice code {
+  color: #fff;
+}
+
+.countdown-message {
+  padding: 12px;
+  border: 1px solid #12616a;
+  border-radius: 8px;
+  background: #102a33;
+  color: var(--cyan);
+  font-weight: 700;
+  text-align: center;
+}
+
+.room-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #232336;
+  color: var(--cyan);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.role {
+  background: #102a33;
+}
+
+.jack-role {
+  background: #4a0e22;
+  color: #ff5c7c;
+}
+
+.host-controls {
+  display: grid;
+  gap: 8px;
+}
+
+.host-controls button {
+  margin-top: 0;
+}
+
+.voting-panel {
+  margin-top: 18px;
+}
+
+.cyan {
+  color: var(--cyan);
+  font-weight: 700;
+}
+
+.suit-buttons {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.suit-button {
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  background: #181826;
+  font-size: 1.5rem;
+}
+
+.suit-button.selected {
+  border-color: var(--cyan);
+  background: #102a33;
+}
+
+.suit-red {
+  color: var(--red);
+}
+
+.suit-black {
+  color: #fff;
+}
+
+.suit-hidden {
+  color: var(--cyan);
+  text-shadow: 0 0 10px var(--cyan);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.player-box {
+  position: relative;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #0e0e16;
+  text-align: center;
+}
+
+.player-box.dead {
+  border-color: #3a151e;
+  opacity: 0.45;
+}
+
+.player-box.me {
+  border-color: var(--cyan);
+}
+
+.player-name {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.suit-display {
+  margin: 10px 0;
+  font-size: 2.8rem;
+}
+
+.player-status,
+.vote-status {
+  font-size: 0.8rem;
+}
+
+.alive,
+.locked {
+  color: var(--cyan);
+}
+
+.eliminated {
+  color: var(--red);
+}
+
+.vote-status {
+  margin-top: 6px;
+  color: #ffaa00;
+}
+
+.chat-box {
+  height: 180px;
+  overflow-y: auto;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #0a0a10;
+  font-size: 0.9rem;
+}
+
+.chat-message {
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+}
+
+.chat-message span {
+  color: var(--cyan);
+  font-weight: 700;
+}
+
+.chat-form {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.chat-form input {
+  min-width: 0;
+  margin: 0;
+}
+
+.chat-form button {
+  width: 100px;
+  flex: 0 0 100px;
+  margin: 0;
+}
+
+@media (max-width: 480px) {
+  body {
+    padding: 10px;
+  }
+
+  .card {
+    padding: 16px;
+  }
+
+  .room-bar {
+    align-items: flex-start;
+  }
+}
