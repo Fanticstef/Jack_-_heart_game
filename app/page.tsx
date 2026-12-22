@@ -546,7 +546,7 @@ export default function Home() {
       setRoomData((current) =>
         current ? { ...current, status: "ended", winner_side: null, countdown_ends_at: null } : current,
       );
-    });
+    })
 
   const leaveRoom = () =>
     runAction(async () => {
