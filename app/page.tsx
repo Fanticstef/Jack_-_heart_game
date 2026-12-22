@@ -3,6 +3,7 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
+import RoomMap from "./room-map";
 
 type GameStatus = "waiting" | "discussion" | "voting" | "round_result" | "ended";
 type Suit = "♠" | "♥" | "♦" | "♣";
@@ -24,6 +25,8 @@ type Player = {
   current_suit: Suit | null;
   guessed_suit: Suit | null;
   is_alive: boolean;
+  position_x: number;
+  position_y: number;
   joined_at: string;
 };
 
@@ -37,9 +40,26 @@ type ChatMessage = {
 
 const SUITS: Suit[] = ["♠", "♥", "♦", "♣"];
 const SUIT_NAMES = ["Spades", "Hearts", "Diamonds", "Clubs"];
+const PLAYER_SPAWNS = [
+  { position_x: 500, position_y: 330 },
+  { position_x: 460, position_y: 500 },
+  { position_x: 380, position_y: 640 },
+  { position_x: 540, position_y: 640 },
+];
 
 function randomSuit(): Suit {
   return SUITS[Math.floor(Math.random() * SUITS.length)];
+}
+
+function getPlayerSpawn(index: number) {
+  if (index < PLAYER_SPAWNS.length) return PLAYER_SPAWNS[index];
+  const extraIndex = index - PLAYER_SPAWNS.length;
+  const angle = extraIndex * 2.4;
+  const radius = 35 + (extraIndex % 6) * 18;
+  return {
+    position_x: 500 + Math.cos(angle) * radius,
+    position_y: 470 + Math.sin(angle) * radius,
+  };
 }
 
 function getPlayerId(): string {
@@ -66,6 +86,9 @@ export default function Home() {
   const [guessingDuration, setGuessingDuration] = useState("60");
   const [customGuessingSeconds, setCustomGuessingSeconds] = useState("120");
   const [countdownSeconds, setCountdownSeconds] = useState<number | null>(null);
+  const [localPlayerInCell, setLocalPlayerInCell] = useState(false);
+  const pendingPositionRef = useRef<{ x: number; y: number } | null>(null);
+  const positionWriteInFlightRef = useRef(false);
   const me = players.find((player) => player.id === playerId);
 
   useEffect(() => {
@@ -143,7 +166,22 @@ export default function Home() {
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "joh_players", filter: `room_code=eq.${currentRoom}` },
-        () => void refreshState(),
+        (payload) => {
+          if (payload.eventType === "DELETE") {
+            const deletedId = (payload.old as { id?: string }).id;
+            if (deletedId) setPlayers((current) => current.filter((player) => player.id !== deletedId));
+            return;
+          }
+
+          const updatedPlayer = payload.new as Player;
+          setPlayers((current) => {
+            const existing = current.some((player) => player.id === updatedPlayer.id);
+            const nextPlayers = existing
+              ? current.map((player) => (player.id === updatedPlayer.id ? updatedPlayer : player))
+              : [...current, updatedPlayer];
+            return nextPlayers.sort((left, right) => left.joined_at.localeCompare(right.joined_at));
+          });
+        },
       )
       .on(
         "postgres_changes",
@@ -186,6 +224,45 @@ export default function Home() {
     setCurrentRoom(code);
   };
 
+  const syncPlayerPosition = useCallback((position: { x: number; y: number }) => {
+    const client = supabase;
+    const roomCode = currentRoom;
+    const currentPlayerId = playerId;
+    if (!client || !roomCode || !currentPlayerId) return;
+    pendingPositionRef.current = position;
+    if (positionWriteInFlightRef.current) return;
+    positionWriteInFlightRef.current = true;
+
+    const flushPositions = async () => {
+      try {
+        while (pendingPositionRef.current) {
+          const nextPosition = pendingPositionRef.current;
+          pendingPositionRef.current = null;
+          const { error } = await client
+            .from("joh_players")
+            .update({ position_x: nextPosition.x, position_y: nextPosition.y })
+            .eq("room_code", roomCode)
+            .eq("id", currentPlayerId);
+          if (error) {
+            setNotice(`Could not sync player movement: ${error.message}`);
+            pendingPositionRef.current = null;
+          }
+        }
+      } catch (error) {
+        setNotice(
+          `Could not sync player movement: ${
+            error instanceof Error ? error.message : "Unknown error."
+          }`,
+        );
+        pendingPositionRef.current = null;
+      } finally {
+        positionWriteInFlightRef.current = false;
+      }
+    };
+
+    void flushPositions();
+  }, [currentRoom, playerId]);
+
   const createRoom = () =>
     runAction(async () => {
       if (!supabase || !playerId) throw new Error("Supabase is not configured yet.");
@@ -194,11 +271,13 @@ export default function Home() {
       const code = Math.random().toString(36).slice(2, 6).toUpperCase();
       const { error: roomError } = await supabase.from("joh_rooms").insert({ room_code: code });
       if (roomError) throw new Error(`Could not create room: ${roomError.message}`);
+      const spawn = getPlayerSpawn(0);
       const { error: playerError } = await supabase.from("joh_players").upsert({
         id: playerId,
         room_code: code,
         name,
         is_host: true,
+        ...spawn,
       });
       if (playerError) throw new Error(`Could not add host: ${playerError.message}`);
       enterRoom(code);
@@ -218,11 +297,18 @@ export default function Home() {
       if (error) throw new Error(`Could not find room: ${error.message}`);
       if (!room) throw new Error("Room not found. Check the code and try again.");
       if (room.status !== "waiting") throw new Error("This game has already started.");
+      const { data: currentPlayers, error: playersError } = await supabase
+        .from("joh_players")
+        .select("id")
+        .eq("room_code", code);
+      if (playersError) throw new Error(`Could not load room players: ${playersError.message}`);
+      const spawn = getPlayerSpawn(currentPlayers?.length ?? 0);
       const { error: playerError } = await supabase.from("joh_players").upsert({
         id: playerId,
         room_code: code,
         name,
         is_host: false,
+        ...spawn,
       });
       if (playerError) throw new Error(`Could not join room: ${playerError.message}`);
       enterRoom(code);
@@ -362,6 +448,7 @@ export default function Home() {
   const submitGuess = (suit: Suit) =>
     runAction(async () => {
       if (!supabase || !playerId) return;
+      if (!localPlayerInCell) throw new Error("Enter your assigned cell before locking your suit.");
       const { error } = await supabase
         .from("joh_players")
         .update({ guessed_suit: suit })
@@ -479,6 +566,7 @@ export default function Home() {
       setPlayers([]);
       setMessages([]);
       setChatInput("");
+      setLocalPlayerInCell(false);
       setNotice("");
     });
 
@@ -535,37 +623,39 @@ export default function Home() {
   }, [countdownSeconds, me?.is_host, roomData?.countdown_ends_at, roomData?.status, resolveRound]);
 
   return (
-    <main className="container">
+    <main className={`container ${currentRoom ? "game-shell" : ""}`}>
       <header className="header">
         <h1>♥ JACK OF HEARTS</h1>
         <p>GAME: SOLITARY CONFINEMENT — DIFFICULTY: J♥</p>
       </header>
 
-      {notice && <p className="notice" role="status">{notice}</p>}
-      {roomData?.status === "ended" && roomData.winner_side === null && (
-        <p className="countdown-message" role="status" aria-live="polite">
-          The host ended the game. Game over.
-        </p>
-      )}
-      {!configured && (
-        <p className="notice" role="alert">
-          Supabase is not configured. Add the project URL and publishable key to <code>.env.local</code>, then restart the dev server.
-        </p>
-      )}
-      {roomData?.status === "waiting" && roomData.countdown_ends_at && countdownSeconds !== null && (
-        <p className="countdown-message" role="status" aria-live="polite">
-          {countdownSeconds > 0
-            ? `Game starts automatically in ${countdownSeconds} seconds. Card symbols will be assigned randomly.`
-            : "Starting the game now..."}
-        </p>
-      )}
-      {roomData?.status === "voting" && roomData.countdown_ends_at && countdownSeconds !== null && (
-        <p className="countdown-message" role="status" aria-live="polite">
-          {countdownSeconds > 0
-            ? `Guessing ends in ${countdownSeconds} seconds. Wrong guesses will be eliminated automatically.`
-            : "Revealing suits and eliminating wrong guesses now..."}
-        </p>
-      )}
+      <div className="game-notices">
+        {notice && <p className="notice" role="status">{notice}</p>}
+        {roomData?.status === "ended" && roomData.winner_side === null && (
+          <p className="countdown-message" role="status" aria-live="polite">
+            The host ended the game. Game over.
+          </p>
+        )}
+        {!configured && (
+          <p className="notice" role="alert">
+            Supabase is not configured. Add the project URL and publishable key to <code>.env.local</code>, then restart the dev server.
+          </p>
+        )}
+        {roomData?.status === "waiting" && roomData.countdown_ends_at && countdownSeconds !== null && (
+          <p className="countdown-message" role="status" aria-live="polite">
+            {countdownSeconds > 0
+              ? `Game starts automatically in ${countdownSeconds} seconds. Card symbols will be assigned randomly.`
+              : "Starting the game now..."}
+          </p>
+        )}
+        {roomData?.status === "voting" && roomData.countdown_ends_at && countdownSeconds !== null && (
+          <p className="countdown-message" role="status" aria-live="polite">
+            {countdownSeconds > 0
+              ? `Guessing ends in ${countdownSeconds} seconds. Wrong guesses will be eliminated automatically.`
+              : "Revealing suits and eliminating wrong guesses now..."}
+          </p>
+        )}
+      </div>
 
       {!currentRoom ? (
         <section className="card">
@@ -592,23 +682,42 @@ export default function Home() {
         </section>
       ) : (
         <>
-          <section className="card room-bar">
-            <div className="badges">
-              <span className="badge">ROOM: <strong>{currentRoom}</strong></span>
-              <span className="badge">ROUND {roomData?.round_number ?? 1}</span>
-            </div>
-            <span className={`badge role ${isJack ? "jack-role" : ""}`}>
-              {roomData?.status === "waiting"
-                ? "ROLE: WAITING"
-                : isJack
-                  ? "SECRET ROLE: JACK OF HEARTS ♥ (Survive & Deceive!)"
-                  : "ROLE: PLAYER (Find & Eliminate the Jack!)"}
-            </span>
-          </section>
+          <div className="game-content">
+            <section className="card room-bar game-room-bar">
+              <div className="badges">
+                <span className="badge">ROOM: <strong>{currentRoom}</strong></span>
+                <span className="badge">ROUND {roomData?.round_number ?? 1}</span>
+              </div>
+              <span className={`badge role ${isJack ? "jack-role" : ""}`}>
+                {roomData?.status === "waiting"
+                  ? "ROLE: WAITING"
+                  : isJack
+                    ? "SECRET ROLE: JACK OF HEARTS ♥ (Survive & Deceive!)"
+                    : "ROLE: PLAYER (Find & Eliminate the Jack!)"}
+              </span>
+            </section>
 
-          <section className="card">
-            <h2>{phaseTitle(roomData, players.length)}</h2>
-            <p className="muted">{phaseDescription(roomData)}</p>
+            <div className="game-layout">
+              <section className="card game-stage">
+                <div className="game-stage-heading">
+                  <h2>Prison Hallway 2D Map</h2>
+                  <p className="muted">Move with WASD. Enter the highlighted cell to make your suit guess.</p>
+                </div>
+                <RoomMap
+                  key={currentRoom}
+                  players={players}
+                  playerId={playerId ?? ""}
+                  status={roomData?.status ?? "waiting"}
+                  disabled={roomData?.status === "ended" || !me?.is_alive}
+                  onPositionChange={syncPlayerPosition}
+                  onCellChange={setLocalPlayerInCell}
+                />
+              </section>
+
+            <aside className="game-sidebar">
+              <section className="card phase-card">
+                <h2>{phaseTitle(roomData, players.length)}</h2>
+                <p className="muted">{phaseDescription(roomData)}</p>
             {me?.is_host && roomData && (
               <div className="host-controls">
                 {roomData.status === "waiting" && (
@@ -711,7 +820,11 @@ export default function Home() {
             )}
             {roomData?.status === "voting" && me?.is_alive && (
               <div className="voting-panel">
-                <p className="cyan">Apne collar ka suit guess karein (Galat guess = Elimination):</p>
+              <p className="cyan">
+                {localPlayerInCell
+                  ? "Cell locked. Apne collar ka suit guess karein (Galat guess = Elimination):"
+                  : "Apne highlighted cell mein jaakar suit guess karein."}
+              </p>
                 <div className="suit-buttons">
                   {SUITS.map((suit, index) => (
                     <button
@@ -719,7 +832,7 @@ export default function Home() {
                       aria-label={`Guess ${SUIT_NAMES[index]}`}
                       aria-pressed={me.guessed_suit === suit}
                       className={`suit-button ${index === 1 || index === 2 ? "suit-red" : ""} ${me.guessed_suit === suit ? "selected" : ""}`}
-                      disabled={busy}
+                      disabled={busy || !localPlayerInCell}
                       onClick={() => void submitGuess(suit)}
                     >
                       {suit}
@@ -733,54 +846,57 @@ export default function Home() {
                 </p>
               </div>
             )}
-          </section>
+              </section>
 
-          <section className="card">
-            <h2>Inmates & Collar Suits <span className="muted">(Aapka apna suit hidden rahega)</span></h2>
-            <div className="grid">
-              {players.map((player) => {
-                const isMe = player.id === playerId;
-                const reveal = roomData?.status === "waiting" || !player.is_alive ||
-                  roomData?.status === "round_result" || roomData?.status === "ended" || !isMe;
-                const suit = roomData?.status === "waiting" ? "—" : reveal ? player.current_suit ?? "?" : "?";
-                return (
-                  <article className={`player-box ${player.is_alive ? "" : "dead"} ${isMe ? "me" : ""}`} key={player.id}>
-                    <div className="player-name">{player.name}{isMe ? " (You)" : ""}</div>
-                    <div className={`suit-display ${suit === "♥" || suit === "♦" ? "suit-red" : reveal ? "suit-black" : "suit-hidden"}`}>{suit}</div>
-                    <div className={`player-status ${player.is_alive ? "alive" : "eliminated"}`}>
-                      {player.is_alive ? "ALIVE" : "ELIMINATED 💀"}
-                    </div>
-                    {roomData?.status === "voting" && player.is_alive && (
-                      <div className={`vote-status ${player.guessed_suit ? "locked" : ""}`}>
-                        {player.guessed_suit ? "✔ Locked" : "⏳ Thinking..."}
-                      </div>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
-          </section>
+              <section className="card players-card">
+                <h2>Inmates & Suits <span className="muted">(Aapka suit hidden hai)</span></h2>
+                <div className="grid">
+                  {players.map((player) => {
+                    const isMe = player.id === playerId;
+                    const reveal = roomData?.status === "waiting" || !player.is_alive ||
+                      roomData?.status === "round_result" || roomData?.status === "ended" || !isMe;
+                    const suit = roomData?.status === "waiting" ? "—" : reveal ? player.current_suit ?? "?" : "?";
+                    return (
+                      <article className={`player-box ${player.is_alive ? "" : "dead"} ${isMe ? "me" : ""}`} key={player.id}>
+                        <div className="player-name">{player.name}{isMe ? " (You)" : ""}</div>
+                        <div className={`suit-display ${suit === "♥" || suit === "♦" ? "suit-red" : reveal ? "suit-black" : "suit-hidden"}`}>{suit}</div>
+                        <div className={`player-status ${player.is_alive ? "alive" : "eliminated"}`}>
+                          {player.is_alive ? "ALIVE" : "ELIMINATED 💀"}
+                        </div>
+                        {roomData?.status === "voting" && player.is_alive && (
+                          <div className={`vote-status ${player.guessed_suit ? "locked" : ""}`}>
+                            {player.guessed_suit ? "✔ Locked" : "⏳ Thinking..."}
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
 
-          <section className="card">
-            <h2>Prison Hallway Chat <span className="muted">(Bluff ya Sach bolein)</span></h2>
-            <div className="chat-box" aria-live="polite">
-              {messages.map((message) => (
-                <p className="chat-message" key={message.id}>
-                  <span>{message.sender_name}:</span> {message.message}
-                </p>
-              ))}
-            </div>
-            <form className="chat-form" onSubmit={sendMessage}>
-              <input
-                aria-label="Chat message"
-                value={chatInput}
-                onChange={(event) => setChatInput(event.target.value)}
-                placeholder="Kisi ko unka suit batayein ya jhooth bolein..."
-                maxLength={500}
-              />
-              <button disabled={busy || !chatInput.trim()}>Send</button>
-            </form>
-          </section>
+              <section className="card chat-card">
+                <h2>Prison Hallway Chat</h2>
+                <div className="chat-box" aria-live="polite">
+                  {messages.map((message) => (
+                    <p className="chat-message" key={message.id}>
+                      <span>{message.sender_name}:</span> {message.message}
+                    </p>
+                  ))}
+                </div>
+                <form className="chat-form" onSubmit={sendMessage}>
+                  <input
+                    aria-label="Chat message"
+                    value={chatInput}
+                    onChange={(event) => setChatInput(event.target.value)}
+                    placeholder="Kisi ko unka suit batayein ya jhooth bolein..."
+                    maxLength={500}
+                  />
+                  <button disabled={busy || !chatInput.trim()}>Send</button>
+                </form>
+              </section>
+            </aside>
+          </div>
+          </div>
         </>
       )}
     </main>
@@ -800,8 +916,8 @@ function phaseTitle(room: Room | null, playerCount: number): string {
 
 function phaseDescription(room: Room | null): string {
   if (!room || room.status === "waiting") return "Room code doston ke saath share karein. Host game start karega.";
-  if (room.status === "discussion") return "Doosron ke suits dekhein aur chat mein baat karein. Kisi par aankh band karke bharosa mat karein!";
-  if (room.status === "voting") return "Apne cell mein apna suit lock karein.";
+  if (room.status === "discussion") return "Doors unlock ho gaye hain. Apna highlighted cell dhoondhein aur doosron ke suits ke baare mein chat karein.";
+  if (room.status === "voting") return "Apne assigned cell ke andar jaakar hi apna suit lock kar sakte hain.";
   if (room.status === "round_result") return "Galat guess karne wale collars explode ho chuke hain!";
   if (room.winner_side === null) return "Host ne game end kar diya hai.";
   return "Host Start New Game button dabakar isi room mein dobara khel sakta hai.";

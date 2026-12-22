@@ -192,6 +192,31 @@ select:focus-visible {
   margin-top: 0;
 }
 
+.room-map-instructions {
+  margin: 0 0 12px;
+  color: var(--muted);
+}
+
+.room-map-instructions strong {
+  color: var(--cyan);
+}
+
+.room-map-viewport {
+  width: 100%;
+  aspect-ratio: 5 / 4;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #0b1118;
+}
+
+.room-map-viewport canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
 .voting-panel {
   margin-top: 18px;
 }
@@ -324,6 +349,191 @@ select:focus-visible {
   margin: 0;
 }
 
+html,
+body {
+  height: 100%;
+}
+
+.game-shell {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 10px 14px;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.game-shell .header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 0 2px 8px;
+  text-align: left;
+}
+
+.game-shell .header h1 {
+  font-size: 1.25rem;
+}
+
+.game-shell .header p {
+  margin: 0;
+}
+
+.game-notices:empty {
+  display: none;
+}
+
+.game-notices > p {
+  margin: 0 0 6px;
+  padding: 8px 10px;
+}
+
+.game-content {
+  grid-row: 3;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.game-room-bar {
+  min-height: 0;
+  margin: 0;
+  padding: 8px 12px;
+}
+
+.game-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.game-stage,
+.phase-card,
+.players-card,
+.chat-card {
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 14px;
+}
+
+.game-stage {
+  display: flex;
+  flex-direction: column;
+}
+
+.game-stage-heading h2 {
+  margin: 0 0 4px;
+}
+
+.game-stage-heading p {
+  margin: 0 0 10px;
+}
+
+.room-map-shell {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.room-map-instructions {
+  display: none;
+}
+
+.room-map-viewport {
+  flex: 1;
+  min-height: 0;
+  aspect-ratio: auto;
+}
+
+.game-sidebar {
+  display: grid;
+  grid-template-rows: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 0.9fr);
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.phase-card,
+.players-card,
+.chat-card {
+  overflow: auto;
+}
+
+.phase-card h2,
+.players-card h2,
+.chat-card h2 {
+  margin-bottom: 6px;
+  font-size: 1rem;
+}
+
+.phase-card > p {
+  margin: 6px 0;
+}
+
+.phase-card .host-controls {
+  gap: 5px;
+}
+
+.phase-card button,
+.phase-card select,
+.phase-card input {
+  margin-top: 5px;
+  padding: 8px 10px;
+}
+
+.players-card .grid {
+  grid-template-columns: repeat(auto-fill, minmax(82px, 1fr));
+  gap: 6px;
+}
+
+.players-card .player-box {
+  padding: 8px 5px;
+}
+
+.players-card .suit-display {
+  margin: 4px 0;
+  font-size: 1.8rem;
+}
+
+.players-card .player-status,
+.players-card .vote-status {
+  font-size: 0.7rem;
+}
+
+.chat-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.chat-box {
+  flex: 1;
+  min-height: 48px;
+  height: auto;
+}
+
+.chat-form input {
+  padding: 8px;
+}
+
+.chat-form button {
+  width: 72px;
+  flex-basis: 72px;
+}
+
 @media (max-width: 480px) {
   body {
     padding: 10px;
@@ -335,5 +545,71 @@ select:focus-visible {
 
   .room-bar {
     align-items: flex-start;
+  }
+}
+
+@media (max-width: 760px) {
+  .game-shell {
+    gap: 6px;
+    padding: 8px;
+  }
+
+  .game-shell .header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 2px;
+    padding-bottom: 5px;
+  }
+
+  .game-shell .header h1 {
+    font-size: 1.05rem;
+  }
+
+  .game-shell .header p {
+    font-size: 0.7rem;
+  }
+
+  .game-content {
+    gap: 6px;
+  }
+
+  .game-room-bar {
+    align-items: flex-start;
+    padding: 6px 8px;
+  }
+
+  .game-room-bar .badges {
+    gap: 4px;
+  }
+
+  .game-room-bar .badge {
+    padding: 3px 6px;
+    font-size: 0.65rem;
+  }
+
+  .game-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(180px, 42%) minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .game-stage,
+  .phase-card,
+  .players-card,
+  .chat-card {
+    padding: 8px;
+  }
+
+  .game-stage-heading h2 {
+    font-size: 0.95rem;
+  }
+
+  .game-stage-heading p {
+    display: none;
+  }
+
+  .game-sidebar {
+    grid-template-rows: minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 0.8fr);
+    gap: 6px;
   }
 }
